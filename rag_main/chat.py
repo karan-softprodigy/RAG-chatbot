@@ -1,24 +1,28 @@
 #Retrieving Phase- Phase 2
 
-from langchain_huggingface import HuggingFaceEmbeddings
-from langchain_chroma import Chroma
+# from langchain_huggingface import HuggingFaceEmbeddings
+# from langchain_chroma import Chroma
+# from langchaon_core.runnables import RunnablePassthrough
+# from langchian_community.retrievers import BM25Retriever
+
 from langchain_ollama import ChatOllama
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser
-from langchaon_core.runnables import RunnablePassthrough
-from langchian_community.retrievers import BM25Retriever
+from reranked_retriever import retrieve_and_rerank
+
+from langchain_core.runnables import RunnablePassthrough, RunnableLambda
 
 
 #1. Create embedding model - it should be the same model as phase 1
-embeddings = HuggingFaceEmbeddings(
-    model_name = "BAAI/bge-small-en-v1.5"
-)
+# embeddings = HuggingFaceEmbeddings(
+#     model_name = "BAAI/bge-small-en-v1.5"
+# )
 
 #2. Connect to existing Chroma database
-vector_store = Chroma(
-    persist_directory = "./chroma_db",
-    embedding_function = embeddings
-)
+# vector_store = Chroma(
+#     persist_directory = "./chroma_db",
+#     embedding_function = embeddings
+# )
 
 #3. Create Retriever - a retriever to fetch relevant documents/chunks from the vector database.
 
@@ -43,24 +47,24 @@ vector_store = Chroma(
 # Large knowledge base requiring high precision
 #    → Retrieval + Reranking can help
 
-retriever = vector_store.as_retriever(
-    # search_type="mmr", #Maximum Marginal Relevance(MMR)
-    search_kwargs = {
-        "k": 3, #the top 3 matching or closest chunks will be returned
-        # "fetch_k": 10
-        # "filter": {
-        #     "year": 2026  #Now we're  saying: Search for relevant chunks, but only from documents where year is 2026 in metadata.(Single filter parameter)
-        # }
-            # OR
-        "filter": {
-            "$and": [                 # when we have to add multipel filtering paramaters
-                {"department" : 'HR'},
-                {"year" : 2026}
-            ]
-        }
+# retriever = vector_store.as_retriever(
+#     # search_type="mmr", #Maximum Marginal Relevance(MMR)
+#     search_kwargs = {
+#         "k": 3, #the top 3 matching or closest chunks will be returned
+#         # "fetch_k": 10
+#         # "filter": {
+#         #     "year": 2026  #Now we're  saying: Search for relevant chunks, but only from documents where year is 2026 in metadata.(Single filter parameter)
+#         # }
+#             # OR
+#         "filter": {
+#             "$and": [                 # when we have to add multipel filtering paramaters
+#                 {"department" : 'HR'},
+#                 {"year" : 2026}
+#             ]
+#         }
        
-    }  
-)
+#     }  
+# )
 
 
 #5. Create Prompt Template:-
@@ -82,65 +86,66 @@ retriever = vector_store.as_retriever(
 
 #     """
 # )   
-prompt = ChatPromptTemplate.from_messages([
-   (
-    "system", 
-    """You are a helpful assistant. 
-    Answer the question using only the provided context. 
-    If the answer cannot be found in the context, say that you don't know based on the provided documents.
+# prompt = ChatPromptTemplate.from_messages([
+#    (
+#     "system", 
+#     """You are a helpful assistant. 
+#     Answer the question using only the provided context. 
+#     If the answer cannot be found in the context, say that you don't know based on the provided documents.
 
-    Context: 
-    {context}"""
-    ),
-   (
-    "human",
-    "Question: {question}"
-   )
- ])  
+#     Context: 
+#     {context}"""
+#     ),
+#    (
+#     "human",
+#     "Question: {question}"
+#    )
+#  ])  
 
 #6. Create LLM
-llm = ChatOllama(
-    model = "gemma3:4b"
-)
+# llm = ChatOllama(
+#     model = "gemma3:4b"
+# )
 
 # "format_docs" function extracting the text content from chunks retrieved by retriever and combining from text content together.
 #"\n\n".join(...) Combines those pieces together with blank lines.
 
-def format_docs(docs):   
-    return "\n\n".join(
-        doc.page_content  #doc.page_content Extracts the text from each Document:
-        for doc in docs
-    )
+# def format_docs(docs):   
+#     return "\n\n".join(
+#         doc.page_content  #doc.page_content Extracts the text from each Document:
+#         for doc in docs
+#     )
 
 #7. Send context + question to LLM
 # chain = prompt | llm | StrOutputParser()
     # OR
-chain = (
-    {
-        "context": retriever | format_docs,
-        "question": RunnablePassthrough()
-    }
-    | prompt | llm | StrOutputParser()
+# chain = (
+#     {
+#         "context": retriever | format_docs,
+#         "question": RunnablePassthrough()
+#     }
+#     | prompt | llm | StrOutputParser()
 
-)
+# )
+
 
 # . Interactive Chat
 
-print("RAG Assistant")
-print("Ask questions about your documents.")
-print("Type 'exit' to quit.\n")
+# print("RAG Assistant")
+# print("Ask questions about your documents.")
+# print("Type 'exit' to quit.\n")
 
 
-while True:
+# while True:
 
-    question = input("You: ")
+#     question = input("You: ")
 
-    if question.lower() == "exit":
-        print("Goodbye!")
-        break
+#     if question.lower() == "exit":
+#         print("Goodbye!")
+#         break
 
-    # Retrieve relevant documents
-    retrieved_docs = retriever.invoke(question)
+#     # Retrieve relevant documents
+#     retrieved_docs = retriever.invoke(question)
 
     # Convert documents into context or Extracting the Text
     # context = "\n\n".join(
@@ -156,6 +161,73 @@ while True:
     #     "question": question
     # })
             # or
+    # response = chain.invoke(question)
+
+    # print(f"\nAI: {answer}\n")
+
+    # ============================Production level code of chat.py=================================================================================
+# 1. Create LLM
+
+llm = ChatOllama(
+    model = "gemma3:4b"
+) 
+
+ 
+while True:
+    question = input("You: ")
+    if question.lower() == "exit":
+        break
+
+    def get_context(question):
+        # Retrieve + Rerank
+        docs = retrieve_and_rerank(question)
+
+        # Take Top Documents # get elements of 0 and 1 index
+        top_docs = docs[:2] 
+
+        # Create context for llm
+        context = "\n\n".join(
+        doc.page_content
+        for doc in top_docs
+        )
+        return context  
+
+    # 2. Create Prompt
+    prompt = ChatPromptTemplate.from_messages([
+        (
+            "system",
+            """You are a helpful assistant.
+            Answer the question using only the provided context.
+
+            If the answer cannot be found in the context,
+            say that you don't know based on the provided documents.
+
+            Context: {context}
+            """
+        ),
+        (
+            "human",
+            "{question}"
+
+        )
+    ])
+
+
+    # 6. Create LLM Chain
+    parser = StrOutputParser()
+    # chain = (prompt | llm | parser) --> basic way to write chain
+
+
+    chain = (                                     #--> production level code of chain
+      {
+        "context": RunnableLambda(get_context),
+        "question": RunnablePassthrough()
+      } | prompt | llm | parser
+    
+    )
+
+    #7.  Run RAG
     response = chain.invoke(question)
 
-    print(f"\nAI: {answer}\n")
+    print(f"final response--> {response}")
+

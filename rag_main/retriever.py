@@ -3,9 +3,8 @@
 
 from langchain_community.retrievers import BM25Retriever
 from langchain_chroma import Chroma
-from langchain_ollama import OllamaEmbeddings
 from langchain_huggingface import HuggingFaceEmbeddings
-from langhchain_community.document_loaders import PyPDFLoader
+from langchain_community.document_loaders import PyPDFLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 
@@ -13,7 +12,7 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 # 1. Load the same documents/chunks for BM25
 # ==================================================
 loader = PyPDFLoader("../documents/sample_company_leave_policy.pdf")
-documents - loader.load()
+documents = loader.load()
 
 # Add the same metadata
 for doc in documents:
@@ -26,7 +25,7 @@ splitter = RecursiveCharacterTextSplitter(
 )
 
 chunks = splitter.split_documents(documents)
-
+print(f"chunks--> {chunks}")
 # ==================================================
 # 2. Create Embedding Model
 # ==================================================
@@ -39,7 +38,7 @@ embeddings = HuggingFaceEmbeddings(
 # 3. Load Chroma Vector Database
 # ==================================================
 vectorstore = Chroma(
-    persist_directory = './Chroma_db'
+    persist_directory = './chroma_db',
     embedding_function = embeddings
 
 )
@@ -50,16 +49,32 @@ vectorstore = Chroma(
 
 vector_retriever = vectorstore.as_retriever(
     search_kwargs = {
-        "k": 2
+        "k": 2,
+        "filter":{
+            "department": 'HR',   
+        }
+        #  "filter": {    when we have to add multipel filtering paramaters
+        #     "$and": [                  
+        #         {"department" : 'HR'},
+        #         {"year" : 2026}
+        #     ]
+        # }
+       
     }
 )
 
 # ==================================================
 # 5. Keyword search / BM25 Retriever
 # ==================================================
+filtered_chunks = [
+    chunk
+    for chunk in chunks
+    if chunk.metadata.get("department") == "HR"
+]
+
 
 bm25_retriever = BM25Retriever.from_documents(
-    chunks
+    filtered_chunks
 )
 
 bm25_retriever.k = 2
@@ -80,3 +95,41 @@ print(f"vector_docs---> {vector_docs}")
 bm25_docs = bm25_retriever.invoke(question)
 
 print(f"bm25_docs---> {bm25_docs}")
+
+#hybrid search (Semantic Search + Keyword Search)
+def reciprocal_rank_fusion(vector_docs, bm25_docs, k= 60):
+    scores = {}
+    documents = {}
+
+    #vector result
+    for rank, doc in enumerate(vector_docs, start= 1):
+        doc_id = doc.page_content
+        scores[doc_id]= scores.get(doc_id, 0) + (1 / (k + rank))
+        documents[doc_id] = doc
+
+    #BM25 results
+    for rank, doc in enumerate(bm25_docs, start = 1):
+        doc_id = doc.page_content
+        scores[doc_id] = scores.get(doc_id, 0) + (1 / (k + rank))
+        documents[doc_id] = doc
+
+    #sort by combined scores
+    ranked_ids = sorted(
+        scores,
+        key= scores.get,
+        reverse = True
+        )    
+
+    return [
+        documents[doc_id]
+        for doc_id in ranked_ids
+        ]
+
+
+hybrid_docs = reciprocal_rank_fusion(
+        vector_docs,
+        bm25_docs
+     )
+
+print(f"hybrid_docs--> {hybrid_docs}")
+    
