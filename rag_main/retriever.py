@@ -14,7 +14,7 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 loader = PyPDFLoader("../documents/sample_company_leave_policy.pdf")
 documents = loader.load()
 
-# Add the same metadata
+# Add the same metadata as in index.py
 for doc in documents:
     doc.metadata['department'] = "HR"
     doc.metadata['year'] = '2026'
@@ -25,7 +25,7 @@ splitter = RecursiveCharacterTextSplitter(
 )
 
 chunks = splitter.split_documents(documents)
-print(f"chunks--> {chunks}")
+
 # ==================================================
 # 2. Create Embedding Model
 # ==================================================
@@ -40,7 +40,6 @@ embeddings = HuggingFaceEmbeddings(
 vectorstore = Chroma(
     persist_directory = './chroma_db',
     embedding_function = embeddings
-
 )
 
 # ==================================================
@@ -87,7 +86,6 @@ question = 'How many annual leave days are provided?'
 
 vector_docs  = vector_retriever.invoke(question)
 
-print(f"vector_docs---> {vector_docs}")
 
 # ==================================================
 # 8. Keyword Search
@@ -126,10 +124,27 @@ def reciprocal_rank_fusion(vector_docs, bm25_docs, k= 60):
         ]
 
 
-hybrid_docs = reciprocal_rank_fusion(
+# ============================================================
+# 9. Hybrid Retrieval
+# ============================================================
+
+def hybrid_retrieval(question):
+
+    # Semantic search/vector search
+    vector_docs = vector_retriever.invoke(
+        question
+    )
+
+    # Keyword search
+    bm25_docs = bm25_retriever.invoke(
+        question
+    )
+
+    # Combine both
+    hybrid_docs = reciprocal_rank_fusion(
         vector_docs,
         bm25_docs
-     )
+    )
 
-print(f"hybrid_docs--> {hybrid_docs}")
+    return hybrid_docs
     

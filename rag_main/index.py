@@ -15,15 +15,15 @@ for doc in documents:
     doc.metadata['department'] = 'HR'
     doc.metadata['year'] = "2026"
 
-print(f"document--> {documents}")
 
 #step 2 - split documents using text Splitters to generate chunks 
 splitter = RecursiveCharacterTextSplitter(
     chunk_size= 700,
     chunk_overlap= 50
 )
+
 chunks = splitter.split_documents(documents)
-print(f"Chunks--> {chunks}")
+
 
 #step 3 - Create embedding model
 embeddings = HuggingFaceEmbeddings(
